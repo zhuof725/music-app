@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const androidDir = path.join(__dirname, 'android');
+const androidDir = path.join(__dirname, '..', 'android');
 const propsFile = path.join(androidDir, 'gradle.properties');
 const buildGradle = path.join(androidDir, 'app', 'build.gradle');
 
