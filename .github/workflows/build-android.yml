@@ -28,8 +28,16 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Setup Android SDK (manual)
+        env:
+          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+        run: |
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools" > /dev/null 2>&1 || true
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "Android SDK ready"
 
       - name: Prebuild android project
         run: npx expo prebuild --platform android --no-install
@@ -54,11 +62,3 @@ jobs:
           name: music-app-android
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-
-      - name: Upload signing info (backup)
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: signing-backup
-          path: android/app/upload-keystore.jks
-          if-no-files-found: ignore
