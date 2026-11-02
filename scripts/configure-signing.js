@@ -49,10 +49,10 @@ if (!gradle.includes('MYAPP_UPLOAD_STORE_FILE')) {
 `;
   // 在 android { 之后插入 signingConfigs
   gradle = gradle.replace(/android\s*{/, 'android {' + signingBlock);
-  // release buildType 使用该签名
+  // 只把 buildTypes 里的 release{} 指向 release 签名(避免误改 signingConfigs 里的 release)
   gradle = gradle.replace(
-    /release\s*{/,
-    'release {\n            signingConfig signingConfigs.release'
+    /(buildTypes\s*{\s*)release(\s*\{)/,
+    '$1release$2\n            signingConfig signingConfigs.release'
   );
   fs.writeFileSync(buildGradle, gradle);
 }
