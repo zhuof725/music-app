@@ -25,13 +25,6 @@
         "android.permission.WAKE_LOCK"
       ]
     },
-    "plugins": [
-      [
-        "react-native-track-player",
-        {
-          "enableBackgroundPlayback": true
-        }
-      ]
-    ]
+    "plugins": []
   }
 }
