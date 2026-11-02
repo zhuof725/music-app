@@ -42,9 +42,6 @@ jobs:
       - name: Prebuild android project
         run: npx expo prebuild --platform android --no-install
 
-      - name: Patch AndroidManifest for track-player
-        run: node scripts/patch-manifest.js
-
       - name: Inject release signing
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
