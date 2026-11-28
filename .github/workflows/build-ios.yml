@@ -40,15 +40,16 @@ jobs:
           set -euo pipefail
           cd ios
           WORKSPACE="$(ls -d *.xcworkspace | head -1)"
-          SCHEME="$(xcodebuild -workspace "$WORKSPACE" -list -json 2>/dev/null \
-            | sed -n '/^{/,$p' \
-            | python3 -c 'import json,sys; print(json.load(sys.stdin)["workspace"]["schemes"][0])')"
-          echo "workspace=$WORKSPACE scheme=$SCHEME"
+          # 取 xcodeproj 的名字作为 scheme,不能用 -list 里的第一个
+          # (CocoaPods 会生成 boost/Yoga 这类 Pods scheme)
+          PROJECT="$(basename "$(ls -d *.xcodeproj | head -1)" .xcodeproj)"
+          echo "workspace=$WORKSPACE project=$PROJECT"
           xcodebuild \
             -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
+            -scheme "$PROJECT" \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             CODE_SIGNING_ALLOWED=NO \
@@ -61,7 +62,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APP="$(find "$RUNNER_TEMP/App.xcarchive/Products/Applications" -maxdepth 1 -name '*.app' | head -1)"
+          ARCHIVE="$RUNNER_TEMP/App.xcarchive"
+          test -d "$ARCHIVE" || { echo "没有生成 xcarchive"; exit 1; }
+          APP="$(find "$ARCHIVE/Products/Applications" -maxdepth 1 -name '*.app' -print -quit || true)"
+          if [ -z "$APP" ]; then
+            echo "归档里没有 .app,内容如下:"
+            find "$ARCHIVE" -maxdepth 3 | head -40
+            exit 1
+          fi
           echo "app=$APP"
           mkdir -p "$RUNNER_TEMP/Payload"
           cp -R "$APP" "$RUNNER_TEMP/Payload/"
