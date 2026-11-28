@@ -10,6 +10,9 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-ios:
     runs-on: macos-15
@@ -77,10 +80,14 @@ jobs:
           zip -qry music-app-ios-unsigned.ipa Payload
           ls -lh music-app-ios-unsigned.ipa
 
-      - name: Upload IPA artifact
-        uses: actions/upload-artifact@v4
+      - name: Publish IPA to Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: music-app-ios-unsigned
-          path: ${{ runner.temp }}/music-app-ios-unsigned.ipa
-          if-no-files-found: error
-          retention-days: 30
+          tag_name: build-${{ github.sha }}
+          name: 本地音乐 build ${{ github.run_number }}
+          body: |
+            Android APK(已签名,可直接安装)
+            iOS IPA(未签名,需自行重签后安装)
+            提交:${{ github.sha }}
+          files: ${{ runner.temp }}/music-app-ios-unsigned.ipa
+          fail_on_unmatched_files: true

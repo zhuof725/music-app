@@ -6,6 +6,9 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -56,10 +59,16 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      # Actions 制品存储有 500MB 免费额度,容易满;Release 附件不占该额度,
+      # 而且能直接给出下载地址。
+      - name: Publish APK to Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: music-app-android
-          path: android/app/build/outputs/apk/release/*.apk
-          if-no-files-found: error
-          retention-days: 30
+          tag_name: build-${{ github.sha }}
+          name: 本地音乐 build ${{ github.run_number }}
+          body: |
+            Android APK(已签名,可直接安装)
+            提交:${{ github.sha }}
+          files: android/app/build/outputs/apk/release/*.apk
+          fail_on_unmatched_files: true
+          make_latest: true
