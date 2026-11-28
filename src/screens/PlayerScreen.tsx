@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Alert } from 'react-native';
 import Slider from '@react-native-community/slider';
 import TrackPlayer, {
   useProgress,
@@ -13,20 +13,19 @@ import { formatTime } from '../utils/format';
 
 /**
  * 播放器页:
- * - 显示当前曲目、进度条、播放/暂停、上一首/下一首
- * - 进度来自 useProgress(自动刷新),控制走 TrackPlayer
+ * - 当前曲目、进度条、播放/暂停、上一首/下一首
+ * - 进度来自 useProgress,控制走 TrackPlayer
  */
 export default function PlayerScreen() {
   const progress = useProgress(250);
   const playbackState = usePlaybackState();
   const activeTrack = useActiveTrack();
-  const queue = usePlayerStore((s) => s.queue);
+  const tracks = usePlayerStore((s) => s.tracks);
   const setCurrentIndex = usePlayerStore((s) => s.setCurrentIndex);
   const setIsPlaying = usePlayerStore((s) => s.setIsPlaying);
 
   const isPlaying = playbackState.state === State.Playing;
 
-  // 切歌时同步队列下标 + 播放状态
   useEffect(() => {
     const sub = TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, async () => {
       const idx = await TrackPlayer.getActiveTrackIndex();
@@ -39,11 +38,36 @@ export default function PlayerScreen() {
     setIsPlaying(isPlaying);
   }, [isPlaying, setIsPlaying]);
 
-  const toggle = () => (isPlaying ? TrackPlayer.pause() : TrackPlayer.play());
-  const next = () => TrackPlayer.skipToNext();
-  const prev = () => TrackPlayer.skipToPrevious();
+  // 队列边界处 skipToNext/Previous 会抛错,这里兜住
+  const guard = async (action: () => Promise<void>) => {
+    try {
+      await action();
+    } catch {
+      // 已经是第一首/最后一首
+    }
+  };
 
-  const title = activeTrack?.title ?? (queue.length ? '未命名' : '暂无播放');
+  const toggle = () => {
+    if (tracks.length === 0) return;
+    if (isPlaying) {
+      TrackPlayer.pause();
+    } else {
+      TrackPlayer.play();
+    }
+  };
+
+  const next = () => guard(() => TrackPlayer.skipToNext());
+  const prev = () => guard(() => TrackPlayer.skipToPrevious());
+
+  const seek = async (value: number) => {
+    try {
+      await TrackPlayer.seekTo(value);
+    } catch (e) {
+      Alert.alert('跳转失败', (e as Error).message);
+    }
+  };
+
+  const title = activeTrack?.title ?? (tracks.length ? '未命名' : '暂无播放');
   const artist = activeTrack?.artist ?? '';
 
   return (
@@ -63,7 +87,7 @@ export default function PlayerScreen() {
           minimumValue={0}
           maximumValue={progress.duration || 1}
           value={progress.position}
-          onSlidingComplete={(v) => TrackPlayer.seekTo(v)}
+          onSlidingComplete={seek}
           minimumTrackTintColor="#1db954"
           maximumTrackTintColor="#333"
           thumbTintColor="#1db954"
@@ -74,16 +98,14 @@ export default function PlayerScreen() {
             <Text style={styles.ctrlIcon}>⏮</Text>
           </Pressable>
           <Pressable onPress={toggle} style={[styles.ctrl, styles.main]}>
-            <Text style={[styles.ctrlIcon, styles.mainIcon]}>
-              {isPlaying ? '⏸' : '▶'}
-            </Text>
+            <Text style={[styles.ctrlIcon, styles.mainIcon]}>{isPlaying ? '⏸' : '▶'}</Text>
           </Pressable>
           <Pressable onPress={next} style={styles.ctrl}>
             <Text style={styles.ctrlIcon}>⏭</Text>
           </Pressable>
         </View>
 
-        {queue.length === 0 && (
+        {tracks.length === 0 && (
           <Text style={styles.hint}>回到音源库添加音频后开始播放</Text>
         )}
       </View>
@@ -96,11 +118,7 @@ const styles = StyleSheet.create({
   card: { backgroundColor: '#1a1a1a', borderRadius: 16, padding: 24 },
   title: { color: '#fff', fontSize: 22, fontWeight: '700', textAlign: 'center' },
   artist: { color: '#888', fontSize: 15, textAlign: 'center', marginTop: 8 },
-  progress: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 28,
-  },
+  progress: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 28 },
   time: { color: '#888', fontSize: 12 },
   slider: { width: '100%', height: 40 },
   controls: {

@@ -1,0 +1,93 @@
+name: Build iOS IPA (unsigned)
+
+# 产物是未签名 IPA。iOS 不允许安装未签名包,需要自己用
+# Sideloadly / AltStore / Xcode 以个人 Apple ID 重签后才能装到真机。
+# 想直接可装,请改走 EAS Build + Apple 开发者账号(见 README)。
+
+on:
+  push:
+    branches: [main, 'build/**']
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci || npm install
+
+      - name: Prebuild iOS project
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install CocoaPods
+        run: |
+          cd ios
+          pod install
+
+      - name: Build unsigned archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd ios
+          WORKSPACE="$(ls -d *.xcworkspace | head -1)"
+          # 取 xcodeproj 的名字作为 scheme,不能用 -list 里的第一个
+          # (CocoaPods 会生成 boost/Yoga 这类 Pods scheme)
+          PROJECT="$(basename "$(ls -d *.xcodeproj | head -1)" .xcodeproj)"
+          echo "workspace=$WORKSPACE project=$PROJECT"
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$PROJECT" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            -quiet \
+            archive
+
+      - name: Package IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="$RUNNER_TEMP/App.xcarchive"
+          test -d "$ARCHIVE" || { echo "没有生成 xcarchive"; exit 1; }
+          APP="$(find "$ARCHIVE/Products/Applications" -maxdepth 1 -name '*.app' -print -quit || true)"
+          if [ -z "$APP" ]; then
+            echo "归档里没有 .app,内容如下:"
+            find "$ARCHIVE" -maxdepth 3 | head -40
+            exit 1
+          fi
+          echo "app=$APP"
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          cd "$RUNNER_TEMP"
+          zip -qry music-app-ios-unsigned.ipa Payload
+          ls -lh music-app-ios-unsigned.ipa
+
+      - name: Publish IPA to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.sha }}
+          name: 本地音乐 build ${{ github.run_number }}
+          body: |
+            Android APK(已签名,可直接安装)
+            iOS IPA(未签名,需自行重签后安装)
+            提交:${{ github.sha }}
+          files: ${{ runner.temp }}/music-app-ios-unsigned.ipa
+          fail_on_unmatched_files: true
