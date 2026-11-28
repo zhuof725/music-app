@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'build/**']
     tags: ['v*']
   workflow_dispatch:
 
@@ -62,3 +62,4 @@ jobs:
           name: music-app-android
           path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+          retention-days: 30

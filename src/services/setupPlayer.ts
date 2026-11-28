@@ -5,22 +5,29 @@ import TrackPlayer, {
   IOSCategoryMode,
 } from 'react-native-track-player';
 
-let initialized = false;
+let ready: Promise<void> | null = null;
 
 /**
- * 初始化播放器。
- * - 在 App 启动时调用一次
- * - 配置后台播放行为、锁屏/通知栏能力、音频会话类别
+ * 初始化播放器,返回同一个 Promise。
+ * 曲库恢复和 UI 都依赖它,重复调用不会重复 setup。
  */
-export async function setupPlayer() {
-  if (initialized) return;
+export function setupPlayer(): Promise<void> {
+  if (!ready) {
+    ready = init();
+    ready.catch(() => {
+      // 失败后允许下次重试
+      ready = null;
+    });
+  }
+  return ready;
+}
+
+async function init() {
   try {
     await TrackPlayer.setupPlayer();
-    initialized = true;
   } catch (e) {
-    // 重复调用 setupPlayer 会抛错,忽略即可(已在别处初始化)
-    if ((e as Error).message?.includes('already')) return;
-    throw e;
+    // 原生侧已经初始化过会抛 "already" 之类,忽略
+    if (!(e as Error).message?.toLowerCase().includes('already')) throw e;
   }
 
   await TrackPlayer.updateOptions({
@@ -28,12 +35,11 @@ export async function setupPlayer() {
     android: {
       appKilledPlaybackBehavior: AppKilledPlaybackBehavior.StopPlaybackAndRemoveNotification,
     },
-    // iOS:音频会话类别 —— playback 表示"音乐播放器",支持后台、与系统混音策略协同
+    // iOS:playback 类别,支持后台播放
     ios: {
       category: IOSCategory.Playback,
       categoryMode: IOSCategoryMode.Default,
     },
-    // 锁屏 / 通知栏展示的能力
     capabilities: [
       Capability.Play,
       Capability.Pause,
@@ -42,9 +48,8 @@ export async function setupPlayer() {
       Capability.SeekTo,
       Capability.Stop,
     ],
-    // 折叠状态下显示哪些按钮(Android 通知栏)
     compactCapabilities: [Capability.Play, Capability.Pause, Capability.SkipToNext],
-    // 进度回调间隔(毫秒),供进度条刷新
+    // 进度回调间隔(秒)
     progressUpdateEventInterval: 1,
   });
 }
